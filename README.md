@@ -2,9 +2,9 @@
 
 Projeto de banco de dados relacional para uma cooperativa de suinocultura fictícia, inspirado na realidade agroindustrial do Oeste catarinense. O modelo permite identificar quem é responsável por cada lote e a quais cooperativas esse produtor está associado.
 
-**Etapa atual** — Modelagem lógica no brModelo Web. A implementação em MySQL será a próxima etapa.
+Os modelos conceitual e lógico foram desenvolvidos no brModelo Web. A primeira versão da estrutura física foi testada no MySQL Community Server 8.4.9.
 
-[Modelo conceitual](#modelo-conceitual) · [Modelo lógico](#modelo-lógico) · [Próximos passos](#próximos-passos)
+[Modelo conceitual](#modelo-conceitual) · [Modelo lógico](#modelo-lógico) · [Implementação em MySQL](#implementação-em-mysql) · [Próximos passos](#próximos-passos)
 
 ## Modelo conceitual
 
@@ -42,9 +42,43 @@ Para descobrir quem é responsável por um lote, basta seguir as chaves estrange
 
 O modelo conceitual prevê que cada cooperado tenha ao menos uma propriedade. A chave estrangeira obrigatória garante que toda propriedade tenha um cooperado, mas ainda permite cadastrar um cooperado sem propriedade. O mesmo vale para a participação mínima de cooperados e cooperativas em `associacao`.
 
+## Implementação em MySQL
+
+O [script de criação](sql/01_criacao_banco.sql) cria o banco `agrocoop` e suas seis tabelas. Em seguida, cinco comandos `ALTER TABLE` vinculam as tabelas pelas chaves estrangeiras. Esta versão cria apenas a estrutura, sem inserir dados.
+
+### Como executar
+
+1. Conecte o MySQL Workbench a um servidor MySQL 8.4 com permissões para criar o banco, criar e alterar tabelas e referenciar suas chaves.
+2. Abra `sql/01_criacao_banco.sql` e execute o arquivo completo em um ambiente onde o banco `agrocoop` ainda não exista ou esteja vazio.
+3. Atualize o painel **Schemas** e expanda **agrocoop → Tables**.
+
+> Execute o script apenas uma vez por ambiente vazio. O `IF NOT EXISTS` protege somente a criação do banco. Se as tabelas já existem, use a consulta abaixo para conferir os vínculos.
+
+### Como conferir os relacionamentos
+
+```sql
+SELECT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
+FROM information_schema.KEY_COLUMN_USAGE
+WHERE TABLE_SCHEMA = 'agrocoop'
+  AND REFERENCED_TABLE_NAME IS NOT NULL
+ORDER BY TABLE_NAME, COLUMN_NAME;
+```
+
+A consulta deve retornar cinco linhas. Duas pertencem a `associacao` e as demais a `propriedade`, `granja` e `lote`. O teste em uma instância vazia confirmou 6 tabelas, 31 colunas, 6 chaves primárias e 5 chaves estrangeiras.
+
+![MySQL Workbench com as seis tabelas do AgroCoop e os comandos de criação das chaves estrangeiras](docs/implementacao-mysql.png)
+
+### Ajustes no SQL gerado pelo brModelo Web
+
+- O script cria e seleciona `agrocoop` antes de definir as tabelas. Assim, a execução independe do banco selecionado no Workbench.
+- Cada `VARCHAR` recebeu um tamanho máximo. Por exemplo, `cooperado.nome` aceita até 100 caracteres.
+- As referências usam a chave primária da tabela de destino. Por exemplo, `propriedade.id_cooperado` aponta para `cooperado.id`.
+
 ## Próximos passos
 
-- Usar `DECIMAL(12,2)` para `valor_total` e `lucro` no MySQL. O diagrama usa `FLOAT` provisoriamente.
-- Definir os limites dos campos de texto e validar a quantidade de animais e a capacidade de cada granja.
+- Inserir dados fictícios e testar as restrições de CPF, CNPJ e integridade referencial.
+- Migrar `valor_total` e `lucro` de `FLOAT` para `DECIMAL(12,2)` com `ALTER TABLE` para representar valores monetários com precisão decimal.
+- Validar a quantidade de animais e a capacidade de cada granja.
 - Separar a entrada e a saída dos lotes para calcular o tempo de permanência. O campo atual `data_entrada_saida` registra apenas um instante.
 - Definir como impedir vínculos ativos duplicados sem perder o histórico de quem saiu e voltou à cooperativa.
+- Elaborar relatórios de ocupação das granjas com consultas SQL.
