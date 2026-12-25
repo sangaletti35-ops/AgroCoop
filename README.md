@@ -2,7 +2,7 @@
 
 Projeto de banco de dados relacional para uma cooperativa de suinocultura fictícia, inspirado na realidade agroindustrial do Oeste catarinense. O modelo permite identificar quem é responsável por cada lote e a quais cooperativas esse produtor está associado.
 
-Os modelos conceitual e lógico foram desenvolvidos no brModelo Web. A primeira versão da estrutura física foi testada no MySQL Community Server 8.4.9.
+Os modelos conceitual e lógico foram desenvolvidos no brModelo Web. Os scripts da estrutura física foram testados no MySQL Community Server 8.4.9.
 
 [Modelo conceitual](#modelo-conceitual) · [Modelo lógico](#modelo-lógico) · [Implementação em MySQL](#implementação-em-mysql) · [Próximos passos](#próximos-passos)
 
@@ -17,6 +17,8 @@ Nesta primeira versão, um cooperado pode participar de várias cooperativas. Po
 - Uma granja pode estar vazia ou abrigar vários lotes. Cada lote permanece na mesma granja durante todo o ciclo de produção.
 
 ## Modelo lógico
+
+O diagrama registra a estrutura inicial. As [alterações posteriores](#evolução-da-estrutura) estão no segundo script.
 
 [![Diagrama das seis tabelas do AgroCoop, com tipos, chaves e restrições](docs/modelo-logico.png)](docs/modelo-logico.png)
 
@@ -50,9 +52,10 @@ O [script de criação](sql/01_criacao_banco.sql) cria o banco `agrocoop` e suas
 
 1. Conecte o MySQL Workbench a um servidor MySQL 8.4 com permissões para criar o banco, criar e alterar tabelas e referenciar suas chaves.
 2. Abra `sql/01_criacao_banco.sql` e execute o arquivo completo em um ambiente onde o banco `agrocoop` ainda não exista ou esteja vazio.
-3. Atualize o painel **Schemas** e expanda **agrocoop → Tables**.
+3. Execute [02_alteracoes_estrutura.sql](sql/02_alteracoes_estrutura.sql) uma única vez para adicionar os contatos e ajustar os valores monetários.
+4. Atualize o painel **Schemas** e expanda **agrocoop → Tables**.
 
-> Execute o script apenas uma vez por ambiente vazio. O `IF NOT EXISTS` protege somente a criação do banco. Se as tabelas já existem, use a consulta abaixo para conferir os vínculos.
+> Se você já aplicou as alterações manualmente, execute apenas `DESCRIBE cooperado;` e `DESCRIBE lote;` para conferir o resultado. Repetir os scripts pode gerar erros de tabela ou coluna já existente.
 
 ### Como conferir os relacionamentos
 
@@ -64,7 +67,7 @@ WHERE TABLE_SCHEMA = 'agrocoop'
 ORDER BY TABLE_NAME, COLUMN_NAME;
 ```
 
-A consulta deve retornar cinco linhas. Duas pertencem a `associacao` e as demais a `propriedade`, `granja` e `lote`. O teste em uma instância vazia confirmou 6 tabelas, 31 colunas, 6 chaves primárias e 5 chaves estrangeiras.
+A consulta deve retornar cinco linhas. Duas pertencem a `associacao` e as demais a `propriedade`, `granja` e `lote`. Antes do segundo script, o teste em uma instância vazia confirmou 6 tabelas, 31 colunas, 6 chaves primárias e 5 chaves estrangeiras.
 
 ![MySQL Workbench com as seis tabelas do AgroCoop e os comandos de criação das chaves estrangeiras](docs/implementacao-mysql.png)
 
@@ -74,10 +77,29 @@ A consulta deve retornar cinco linhas. Duas pertencem a `associacao` e as demais
 - Cada `VARCHAR` recebeu um tamanho máximo. Por exemplo, `cooperado.nome` aceita até 100 caracteres.
 - As referências usam a chave primária da tabela de destino. Por exemplo, `propriedade.id_cooperado` aponta para `cooperado.id`.
 
+## Evolução da estrutura
+
+O [segundo script](sql/02_alteracoes_estrutura.sql) usa `DESCRIBE` antes e depois dos comandos `ALTER TABLE`. Compare as colunas `Type`, `Null` e `Key` dos resultados.
+
+| Campo | Estrutura inicial | Após o segundo script |
+| --- | --- | --- |
+| `cooperado.email` | Ausente | `VARCHAR(255)`, opcional e único quando informado (`Null = YES`, `Key = UNI`) |
+| `cooperado.telefone_contato` | Ausente | `VARCHAR(20)`, opcional, preserva zeros e o sinal de + |
+| `lote.valor_total` | `FLOAT` | `DECIMAL(12,2)` |
+| `lote.lucro` | `FLOAT` | `DECIMAL(12,2)` |
+
+Os valores monetários passam a ter dez dígitos inteiros e duas casas decimais para registrar centavos com precisão. No teste com MySQL 8.4.9, o banco passou de 31 para 33 colunas e manteve as seis tabelas e as cinco chaves estrangeiras.
+
+### Exercício opcional de alteração e exclusão
+
+O [exercício de DROP e DESCRIBE](sql/exercicios/01_drop_e_describe.sql) reproduz a prática de ajustar o tamanho do telefone e renomear a coluna. Execute o arquivo na mesma sessão. Ele usa uma tabela temporária independente dos cadastros do AgroCoop.
+
+- `DROP COLUMN` exclui apenas a coluna `teste`. O último `DESCRIBE` mostra que `id` e `telefone_contato` permanecem.
+- `DROP TABLE` exclui uma tabela inteira. O exercício usa `DROP TEMPORARY TABLE` para limitar a exclusão à tabela temporária da sessão.
+
 ## Próximos passos
 
 - Inserir dados fictícios e testar as restrições de CPF, CNPJ e integridade referencial.
-- Migrar `valor_total` e `lucro` de `FLOAT` para `DECIMAL(12,2)` com `ALTER TABLE` para representar valores monetários com precisão decimal.
 - Validar a quantidade de animais e a capacidade de cada granja.
 - Separar a entrada e a saída dos lotes para calcular o tempo de permanência. O campo atual `data_entrada_saida` registra apenas um instante.
 - Definir como impedir vínculos ativos duplicados sem perder o histórico de quem saiu e voltou à cooperativa.
