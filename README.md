@@ -2,9 +2,9 @@
 
 Projeto de banco de dados relacional para uma cooperativa de suinocultura fictícia, inspirado na realidade agroindustrial do Oeste catarinense. O modelo permite identificar quem é responsável por cada lote e a quais cooperativas esse produtor está associado.
 
-Os modelos conceitual e lógico foram desenvolvidos no brModelo Web. Os scripts da estrutura física foram testados no MySQL Community Server 8.4.9.
+Os modelos conceitual e lógico foram desenvolvidos no brModelo Web. Os cinco scripts foram testados em sequência no MySQL Community Server 8.4.9. O catálogo de exemplo reúne dez produtos de uma cooperativa.
 
-[Modelo conceitual](#modelo-conceitual) · [Modelo lógico](#modelo-lógico) · [Implementação em MySQL](#implementação-em-mysql) · [Próximos passos](#próximos-passos)
+[Modelo conceitual](#modelo-conceitual) · [Modelo lógico](#modelo-lógico) · [Implementação em MySQL](#implementação-em-mysql) · [Relatório de preços](#relatório-de-preços) · [Próximos passos](#próximos-passos)
 
 ## Modelo conceitual
 
@@ -50,12 +50,17 @@ O [script de criação](sql/01_criacao_banco.sql) cria o banco `agrocoop` e suas
 
 ### Como executar
 
-1. Conecte o MySQL Workbench a um servidor MySQL 8.4 com permissões para criar o banco, criar e alterar tabelas e referenciar suas chaves.
-2. Abra `sql/01_criacao_banco.sql` e execute o arquivo completo em um ambiente onde o banco `agrocoop` ainda não exista ou esteja vazio.
-3. Execute [02_alteracoes_estrutura.sql](sql/02_alteracoes_estrutura.sql) uma única vez para adicionar os contatos e ajustar os valores monetários.
-4. Atualize o painel **Schemas** e expanda **agrocoop → Tables**.
+Use o MySQL Workbench com uma conexão de desenvolvimento que permita criar e alterar tabelas, definir chaves estrangeiras, inserir dados e fazer consultas. Comece com o banco `agrocoop` vazio ou ainda inexistente.
 
-> Se você já aplicou as alterações manualmente, execute apenas `DESCRIBE cooperado;` e `DESCRIBE lote;` para conferir o resultado. Repetir os scripts pode gerar erros de tabela ou coluna já existente.
+| Ordem | Arquivo | Finalidade |
+| --- | --- | --- |
+| 01 | [Criação do banco](sql/01_criacao_banco.sql) | Cria as seis tabelas iniciais e seus vínculos. |
+| 02 | [Alterações de estrutura](sql/02_alteracoes_estrutura.sql) | Adiciona os contatos e ajusta a precisão dos valores monetários. |
+| 03 | [Tabela de produtos](sql/03_criacao_tabela_produto.sql) | Cria o catálogo e vincula cada produto a uma cooperativa. |
+| 04 | [Dados fictícios](sql/04_insercao_dados.sql) | Cadastra a Cooperativa Vale do Oeste e dez produtos. Execute o arquivo inteiro na mesma conexão. |
+| 05 | [Consultas de produtos](sql/05_consultas_produtos.sql) | Filtra, ordena e resume os preços do catálogo. |
+
+Execute os arquivos 01 a 04 uma única vez, em ordem. Se a cooperativa e os produtos já estiverem cadastrados, abra diretamente o arquivo 05. As consultas podem ser repetidas sem alterar os registros.
 
 ### Como conferir os relacionamentos
 
@@ -67,7 +72,7 @@ WHERE TABLE_SCHEMA = 'agrocoop'
 ORDER BY TABLE_NAME, COLUMN_NAME;
 ```
 
-A consulta deve retornar cinco linhas. Duas pertencem a `associacao` e as demais a `propriedade`, `granja` e `lote`. Antes do segundo script, o teste em uma instância vazia confirmou 6 tabelas, 31 colunas, 6 chaves primárias e 5 chaves estrangeiras.
+Após o arquivo 03, a consulta retorna seis chaves estrangeiras. Duas pertencem a `associacao` e as demais a `propriedade`, `granja`, `lote` e `produto`.
 
 ![MySQL Workbench com as seis tabelas do AgroCoop e os comandos de criação das chaves estrangeiras](docs/implementacao-mysql.png)
 
@@ -97,9 +102,27 @@ O [exercício de DROP e DESCRIBE](sql/exercicios/01_drop_e_describe.sql) reprodu
 - `DROP COLUMN` exclui apenas a coluna `teste`. O último `DESCRIBE` mostra que `id` e `telefone_contato` permanecem.
 - `DROP TABLE` exclui uma tabela inteira. O exercício usa `DROP TEMPORARY TABLE` para limitar a exclusão à tabela temporária da sessão.
 
+### Do campo de texto ao catálogo de produtos
+
+Ao cadastrar um segundo produto com `UPDATE`, o novo nome substituía o anterior em `cooperativa.produtos`. A tabela `produto` resolve esse problema com uma linha por item. Cada linha tem nome, descrição, preço e uma chave estrangeira obrigatória que aponta para `cooperativa.Id`.
+
+O script 03 preserva a coluna antiga e seus valores. O catálogo usa apenas a nova tabela. O script 04 usa `LAST_INSERT_ID()` para associar os dez itens à cooperativa recém-criada, mesmo que o identificador dela seja diferente de 1.
+
+## Relatório de preços
+
+Quanto custaria comprar uma unidade de cada produto? Com os dados de exemplo, a última consulta do [arquivo 05](sql/05_consultas_produtos.sql) produz o seguinte resumo.
+
+| Produtos | Menor preço | Maior preço | Preço médio | Uma unidade de cada |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | R$ 15,90 | R$ 35,90 | R$ 24,42 | R$ 244,20 |
+
+![Consulta com COUNT, MIN, MAX, AVG, ROUND e SUM e resultado no MySQL Workbench](docs/relatorio-precos.png)
+
+As consultas anteriores permitem conferir o catálogo por faixa de preço e por nome. As duas formas de filtrar de R$ 15,00 a R$ 25,00 incluem os limites e retornam seis produtos. Com `LIKE`, dois nomes começam com “Linguiça”, três contêm “suína” e um termina em “defumado”.
+
 ## Próximos passos
 
-- Inserir dados fictícios e testar as restrições de CPF, CNPJ e integridade referencial.
+- Cadastrar cooperados fictícios e testar as restrições de CPF, CNPJ e integridade referencial.
 - Validar a quantidade de animais e a capacidade de cada granja.
 - Separar a entrada e a saída dos lotes para calcular o tempo de permanência. O campo atual `data_entrada_saida` registra apenas um instante.
 - Definir como impedir vínculos ativos duplicados sem perder o histórico de quem saiu e voltou à cooperativa.
